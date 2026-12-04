@@ -28,6 +28,11 @@ public class AppSettingsDialog extends JDialog {
     private JButton           defaultBtnColorBtn;
     private Color             gridDotColor;
     private Color             defaultBtnColor;
+    private JCheckBox         clickColorCheck;
+    private JButton           clickedColorBtn;
+    private Color             clickedColor;
+    private JCheckBox         revertColorsCheck;
+    private boolean           revertColorsRequested = false;
     private JTextField        commandField;
     private JTextField        param1Field;
     private JTextField        param2Field;
@@ -42,6 +47,7 @@ public class AppSettingsDialog extends JDialog {
         this.settings = current.copy();
         this.gridDotColor    = parseColor(settings.gridDotColor,    new Color(0xd8d8d8));
         this.defaultBtnColor = parseColor(settings.defaultButtonColor, new Color(0x3a7ca5));
+        this.clickedColor    = parseColor(settings.clickedButtonColor, new Color(0xc0392b));
 
         gatherMixers();
         buildUI();
@@ -52,6 +58,8 @@ public class AppSettingsDialog extends JDialog {
     }
 
     public boolean isConfirmed()  { return confirmed; }
+    /** True if the user asked (and pressed OK) to reset every button to its original colour. */
+    public boolean isRevertColorsRequested() { return revertColorsRequested; }
     public AppSettings getResult() { return settings; }
 
     // ── gather available output mixers ────────────────────────────────────────
@@ -126,6 +134,25 @@ public class AppSettingsDialog extends JDialog {
             if (c != null) { defaultBtnColor = c; defaultBtnColorBtn.setBackground(c); }
         });
         form.add(defaultBtnColorBtn, at(fc, row++));
+
+        form.add(lbl("Clicked buttons:"), at(lc, row));
+        clickColorCheck = new JCheckBox("Change a button's colour when it is clicked");
+        clickColorCheck.setSelected(settings.clickColorEnabled);
+        form.add(clickColorCheck, at(fc, row++));
+
+        form.add(lbl("Clicked button colour:"), at(lc, row));
+        clickedColorBtn = colorSwatch(clickedColor);
+        clickedColorBtn.addActionListener(e -> {
+            Color c = JColorChooser.showDialog(this, "Clicked button colour", clickedColor);
+            if (c != null) { clickedColor = c; clickedColorBtn.setBackground(c); }
+        });
+        clickColorCheck.addActionListener(e -> clickedColorBtn.setEnabled(clickColorCheck.isSelected()));
+        clickedColorBtn.setEnabled(clickColorCheck.isSelected());
+        form.add(clickedColorBtn, at(fc, row++));
+
+        form.add(lbl("Reset colours:"), at(lc, row));
+        revertColorsCheck = new JCheckBox("Revert all buttons to their original colour (applied on OK)");
+        form.add(revertColorsCheck, at(fc, row++));
 
         // ── Audio Cache section ───────────────────────────────────────────────
         addSectionHeader(form, "Audio Cache", row++);
@@ -329,6 +356,9 @@ public class AppSettingsDialog extends JDialog {
         settings.cacheNoDspButtons  = cacheNoDspCheck.isSelected();
         settings.gridDotColor       = toHex(gridDotColor);
         settings.defaultButtonColor = toHex(defaultBtnColor);
+        settings.clickColorEnabled  = clickColorCheck.isSelected();
+        settings.clickedButtonColor = toHex(clickedColor);
+        revertColorsRequested       = revertColorsCheck.isSelected();
         settings.execCommand        = commandField.getText();
         settings.execParam1         = param1Field.getText();
         settings.execParam2         = param2Field.getText();

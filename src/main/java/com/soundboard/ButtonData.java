@@ -18,6 +18,10 @@ public class ButtonData {
     // --- display ---
     public String caption = "Sound";
     public String colorHex = "#3a7ca5";   // stored as hex; converted on use
+    /** True once the button has been clicked/played; drawn in the "clicked" colour
+     *  from Settings until reverted there. Runtime only: transient, so Gson never
+     *  saves it and every button starts unclicked when the app or a layout loads. */
+    public transient boolean clicked = false;
 
     // --- audio ---
     public String mp3Path  = "";

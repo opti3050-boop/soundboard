@@ -18,6 +18,12 @@ public class AppSettings {
     /** Default colour for new buttons. */
     public String defaultButtonColor = "#3a7ca5";
 
+    /** When true, a button changes to clickedButtonColor once it has been clicked/played. */
+    public boolean clickColorEnabled = true;
+
+    /** Colour shown on buttons that have been clicked (#rrggbb). */
+    public String clickedButtonColor = "#c0392b";
+
     /** Cache codec: "WAV" or "MP3". WAV is native Java; MP3 uses ffmpeg if available. */
     public String cacheCodec = "WAV";
 
@@ -45,6 +51,8 @@ public class AppSettings {
         s.previewDeviceName  = previewDeviceName;
         s.gridDotColor       = gridDotColor;
         s.defaultButtonColor = defaultButtonColor;
+        s.clickColorEnabled  = clickColorEnabled;
+        s.clickedButtonColor = clickedButtonColor;
         s.cacheCodec         = cacheCodec;
         s.cacheDirectory     = cacheDirectory;
         s.cacheNoDspButtons  = cacheNoDspButtons;

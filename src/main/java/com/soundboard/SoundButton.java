@@ -16,6 +16,10 @@ public class SoundButton {
     public final String    id;
     public final ButtonData data;
 
+    /** Colour for buttons that have been clicked; null = feature disabled.
+     *  Set by MainWindow from the application settings. */
+    public static volatile Color clickedColor = null;
+
     // runtime state (not saved)
     public boolean hovered  = false;
     public boolean pressed  = false;
@@ -50,7 +54,7 @@ public class SoundButton {
         g2.fill(new RoundRectangle2D.Float(x + 3, y + 3, w, h, ARC, ARC));
 
         // body
-        Color base = data.getColor();
+        Color base = (data.clicked && clickedColor != null) ? clickedColor : data.getColor();
         Color fill = pressed  ? base.darker().darker()
                    : hovered  ? base.brighter()
                    :            base;

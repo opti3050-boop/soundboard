@@ -98,6 +98,8 @@ public class MainWindow extends JFrame {
         audio.setAppSettings(settings);
         audio.setMainDevice(settings.mainDeviceName);
         audio.setPreviewDevice(settings.previewDeviceName);
+        SoundButton.clickedColor = settings.clickColorEnabled
+                ? parseHexColor(settings.clickedButtonColor, new Color(0xc0392b)) : null;
 
         installGlobalHotkeys();
         installDragToTab();
@@ -202,14 +204,28 @@ public class MainWindow extends JFrame {
         AppSettingsDialog dlg = new AppSettingsDialog(this, settings);
         if (dlg.isConfirmed()) {
             settings = dlg.getResult();
+            if (dlg.isRevertColorsRequested()) revertButtonColors();
             applySettings();
         }
+    }
+
+    private static Color parseHexColor(String hex, Color fallback) {
+        try { return Color.decode(hex); } catch (Exception e) { return fallback; }
+    }
+
+    /** Clear the "clicked" state of every button on every page. */
+    private void revertButtonColors() {
+        for (GridPanel page : pages)
+            for (SoundButton b : page.getButtons()) b.data.clicked = false;
+        repaintAllGrids();
     }
 
     private void applySettings() {
         audio.setMainDevice(settings.mainDeviceName);
         audio.setPreviewDevice(settings.previewDeviceName);
         audio.setAppSettings(settings);
+        SoundButton.clickedColor = settings.clickColorEnabled
+                ? parseHexColor(settings.clickedButtonColor, new Color(0xc0392b)) : null;
         // NOTE: do NOT clear the disk cache here — existing cache files remain
         // valid across device changes (they are codec-encoded PCM, not
         // device-specific).  Cache is cleared explicitly via the toolbar button
@@ -443,6 +459,10 @@ public class MainWindow extends JFrame {
         String tabId = getTabUuidAt(tabs.getSelectedIndex());
         lastPlayedBtn   = btn;
         lastPlayedTabId = tabId;
+        if (settings.clickColorEnabled) {
+            btn.data.clicked = true;      // drawn in the "clicked" colour until reverted in Settings
+            repaintAllGrids();
+        }
         audio.play(btn.data, tabId, msg -> SwingUtilities.invokeLater(() ->
             JOptionPane.showMessageDialog(this, msg, "Playback error",
                                           JOptionPane.ERROR_MESSAGE)));
