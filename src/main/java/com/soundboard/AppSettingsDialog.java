@@ -379,10 +379,31 @@ public class AppSettingsDialog extends JDialog {
         p.add(h, c);
     }
 
+    /**
+     * A button filled with its background colour. It paints itself because some
+     * Swing look and feels ignore setBackground() on a JButton.
+     */
     private static JButton colorSwatch(Color c) {
-        JButton b = new JButton("      ");
+        JButton b = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                // fade the swatch while it is disabled
+                if (!isEnabled()) {
+                    g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.35f));
+                }
+                g2.setColor(getBackground());
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                // outline keeps pale colours visible; darker when focused
+                g2.setColor(isFocusOwner() ? Color.DARK_GRAY : Color.GRAY);
+                g2.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+                g2.dispose();
+            }
+        };
         b.setBackground(c);
-        b.setOpaque(true);
+        b.setContentAreaFilled(false);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
         b.setPreferredSize(new Dimension(100, 24));
         return b;
     }
