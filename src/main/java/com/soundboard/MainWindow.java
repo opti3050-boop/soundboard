@@ -133,7 +133,7 @@ public class MainWindow extends JFrame {
         // ── Transport (Play / Pause / Stop) + progress bar ────────────────────
         btnPlay .setToolTipText("Re-play last played button");
         btnPause.setToolTipText("Pause / Resume");
-        btnStop .setToolTipText("Stop playback");
+        btnStop .setToolTipText("Stop playback (Space)");
 
         btnPlay .addActionListener(e -> replayLast());
         btnPause.addActionListener(e -> togglePause());
@@ -389,7 +389,7 @@ public class MainWindow extends JFrame {
 
             JPopupMenu m = new JPopupMenu();
             m.add(menuItem("▶  Play",              () -> doPlay(btn)));
-            m.add(menuItem("🔊  Preview (alt. device)", () -> doPreview(btn)));
+            m.add(menuItem("🔊  Preview (alt. device)  –  Shift+right-click", () -> doPreview(btn)));
             m.addSeparator();
             m.add(menuItem("Edit properties…",     () -> openProperties(page, btn)));
             m.addSeparator();
@@ -399,6 +399,13 @@ public class MainWindow extends JFrame {
             Point panelPos = SwingUtilities.convertPoint(
                 grid, btn.data.x, btn.data.y, grid);
             m.show(grid, btn.data.x + btn.data.w / 2, btn.data.y + btn.data.h / 2);
+        };
+
+        // Shift + right-click on a button → preview on the alternate device
+        grid.onButtonPreview = (page, btn) -> {
+            lastRightClickedBtn  = btn;
+            lastRightClickedPage = page;
+            doPreview(btn);
         };
 
         // Right-click on empty canvas → create button
@@ -663,6 +670,16 @@ public class MainWindow extends JFrame {
                                     "Playback error", JOptionPane.ERROR_MESSAGE)));
                             return true;
                         }
+                }
+
+                // Space bar = Stop. Only a plain Space press in the main window,
+                // and only if no button owns the "Space" hotkey (checked above).
+                if (e.getKeyCode() == KeyEvent.VK_SPACE && e.getModifiersEx() == 0
+                        && focused != null
+                        && SwingUtilities.getWindowAncestor(focused) == this) {
+                    audio.stopAll();
+                    updateTransportState();
+                    return true;   // consume: don't also "click" a focused toolbar button
                 }
                 return false;
             });

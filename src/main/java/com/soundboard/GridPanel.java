@@ -48,6 +48,8 @@ public class GridPanel extends JPanel {
     public BiConsumer<GridPanel, SoundButton>          onPlay;
     public TriConsumer<GridPanel, Integer, Integer>     onCanvasRightClick;
     public BiConsumer<GridPanel, SoundButton>          onButtonRightClick;
+    /** Shift + right-click on a button: play it on the preview device. */
+    public BiConsumer<GridPanel, SoundButton>          onButtonPreview;
     public BiConsumer<GridPanel, SoundButton>          onDragToOtherTab;
     public BiConsumer<GridPanel, SoundButton>          onDoubleClick;
 
@@ -146,7 +148,9 @@ public class GridPanel extends JPanel {
             Point vp  = toVirtual(e.getPoint());
             SoundButton hit = hitTest(vp);
             if (hit != null) {
-                if (onButtonRightClick != null)
+                if (e.isShiftDown() && onButtonPreview != null)
+                    onButtonPreview.accept(this, hit);          // Shift+right-click = preview
+                else if (onButtonRightClick != null)
                     onButtonRightClick.accept(this, hit);
             } else {
                 if (onCanvasRightClick != null)
