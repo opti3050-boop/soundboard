@@ -12,8 +12,14 @@ public class AppSettings {
     /** Mixer name used for the Preview button ("" = same as main). */
     public String previewDeviceName = "";
 
-    /** Dot grid colour as #rrggbb hex. */
-    public String gridDotColor      = "#d8d8d8";
+    /**
+     * When true (Linux, needs pactl), the Sound Settings output device is switched
+     * before each playback: mainOutputMatch for normal playback, previewOutputMatch
+     * for preview. Each is free text matched against the Sound Settings entry names.
+     */
+    public boolean switchSoundOutput  = false;
+    public String  mainOutputMatch    = "Speakers Audio Adapter";
+    public String  previewOutputMatch = "Speaker Built-in Audio";
 
     /** Default colour for new buttons. */
     public String defaultButtonColor = "#3a7ca5";
@@ -49,7 +55,9 @@ public class AppSettings {
         AppSettings s = new AppSettings();
         s.mainDeviceName     = mainDeviceName;
         s.previewDeviceName  = previewDeviceName;
-        s.gridDotColor       = gridDotColor;
+        s.switchSoundOutput  = switchSoundOutput;
+        s.mainOutputMatch    = mainOutputMatch;
+        s.previewOutputMatch = previewOutputMatch;
         s.defaultButtonColor = defaultButtonColor;
         s.clickColorEnabled  = clickColorEnabled;
         s.clickedButtonColor = clickedButtonColor;

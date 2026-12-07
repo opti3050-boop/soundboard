@@ -486,9 +486,15 @@ public class MainWindow extends JFrame {
             return;
         }
         String tabId = getTabUuidAt(tabs.getSelectedIndex());
-        audio.preview(btn.data, tabId, msg -> SwingUtilities.invokeLater(() ->
+        boolean started = audio.preview(btn.data, tabId, msg -> SwingUtilities.invokeLater(() ->
             JOptionPane.showMessageDialog(this, msg, "Preview error",
                                           JOptionPane.ERROR_MESSAGE)));
+        if (!started) {
+            JOptionPane.showMessageDialog(this,
+                "A normal playback is in progress.\n" +
+                "Preview and playback can't run at the same time — stop the playback first.",
+                "Preview unavailable", JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     /** Re-play the last played button from the start. */
@@ -530,9 +536,34 @@ public class MainWindow extends JFrame {
         }
     }
 
+    // ── TEMPORARY diagnostics: "progress bar does not update" ────────────────
+    // Writes "[progress-diag]" lines to the log (app_output.log). It only logs when the
+    // engine state changes, and every 2 s while a sound is active, so it stays small.
+    // Remove this method and its call in refreshProgress() once the issue is solved.
+    private String lastProgressShape = "";
+    private long   lastProgressDiagMs = 0;
+
+    private void logProgressDiag(double[] times) {
+        boolean playing = audio.isPlaying();
+        boolean paused  = audio.isPaused();
+        String shape = playing + "|" + paused + "|" + (times == null);
+        long now = System.currentTimeMillis();
+        boolean active = playing || paused || times != null;
+        if (!shape.equals(lastProgressShape) || (active && now - lastProgressDiagMs > 2000)) {
+            AppLogger.info("[progress-diag] playing=" + playing + " paused=" + paused
+                + " times=" + (times == null ? "null"
+                               : String.format("%.2f/%.2f s", times[0], times[1]))
+                + " bar=" + progressBar.getValue() + " '" + progressBar.getString() + "'"
+                + " timerRunning=" + progressTimer.isRunning());
+            lastProgressShape = shape;
+            lastProgressDiagMs = now;
+        }
+    }
+
     /** Called by the 100 ms timer to refresh the progress bar. */
     private void refreshProgress() {
         double[] times = audio.getProgressSeconds();
+        logProgressDiag(times);
         if (times == null) {
             // Clip finished or nothing active
             if (progressBar.getValue() > 0) {
@@ -685,6 +716,8 @@ public class MainWindow extends JFrame {
                     String tabId = (pi < tabIds.size()) ? tabIds.get(pi) : "";
                     for (SoundButton btn : pages.get(pi).getButtons())
                         if (combo.equals(btn.data.hotkey)) {
+                            AppLogger.info("[progress-diag] hotkey play: " + combo
+                                + " (" + btn.data.caption + ")");
                             audio.play(btn.data, tabId, msg -> SwingUtilities.invokeLater(() ->
                                 JOptionPane.showMessageDialog(this, msg,
                                     "Playback error", JOptionPane.ERROR_MESSAGE)));

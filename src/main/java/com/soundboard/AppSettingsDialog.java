@@ -11,22 +11,28 @@ import java.util.List;
  * Modal dialog for application-wide settings:
  *  - Main playback device
  *  - Preview device
- *  - Grid dot colour
  *  - Default button colour
  *  - Run Command: command line + 2 parameters + Execute button
  */
 public class AppSettingsDialog extends JDialog {
+
+    /** Largest size the dialog may take so it fits a 1280x720 screen. */
+    private static final int MAX_W = 1240, MAX_H = 660;
+
+    /** Width (px) of the wrapped grey help notes; keeps each column ~520 px wide. */
+    private static final int NOTE_WIDTH = 480;
 
     private final AppSettings settings;   // copy we edit
     private boolean confirmed = false;
 
     private JComboBox<String> mainDeviceCombo;
     private JComboBox<String> previewDeviceCombo;
+    private JCheckBox         switchOutputCheck;
+    private JComboBox<String> mainOutputCombo;
+    private JComboBox<String> previewOutputCombo;
     private JComboBox<String> cacheCodecCombo;
     private JCheckBox         cacheNoDspCheck;
-    private JButton           gridDotColorBtn;
     private JButton           defaultBtnColorBtn;
-    private Color             gridDotColor;
     private Color             defaultBtnColor;
     private JCheckBox         clickColorCheck;
     private JButton           clickedColorBtn;
@@ -45,13 +51,15 @@ public class AppSettingsDialog extends JDialog {
     public AppSettingsDialog(Window owner, AppSettings current) {
         super(owner, "Application Settings", ModalityType.APPLICATION_MODAL);
         this.settings = current.copy();
-        this.gridDotColor    = parseColor(settings.gridDotColor,    new Color(0xd8d8d8));
         this.defaultBtnColor = parseColor(settings.defaultButtonColor, new Color(0x3a7ca5));
         this.clickedColor    = parseColor(settings.clickedButtonColor, new Color(0xc0392b));
 
         gatherMixers();
         buildUI();
         pack();
+        // Fit a 1280x720 screen (leaving room for window borders/taskbar).
+        Dimension pref = getSize();
+        setSize(Math.min(pref.width, MAX_W), Math.min(pref.height, MAX_H));
         setResizable(false);
         setLocationRelativeTo(owner);
         setVisible(true);
@@ -85,7 +93,9 @@ public class AppSettingsDialog extends JDialog {
         JPanel root = new JPanel(new BorderLayout(0, 8));
         root.setBorder(new EmptyBorder(12, 14, 10, 14));
 
-        JPanel form = new JPanel(new GridBagLayout());
+        // Two columns: left = Audio Devices + Appearance, right = Audio Cache + Run Command.
+        JPanel left  = new JPanel(new GridBagLayout());
+        JPanel right = new JPanel(new GridBagLayout());
 
         GridBagConstraints lc = gbc(0, 0, GridBagConstraints.EAST);
         GridBagConstraints fc = gbc(1, 0, GridBagConstraints.WEST);
@@ -95,52 +105,71 @@ public class AppSettingsDialog extends JDialog {
         int row = 0;
 
         // ── Audio devices section ─────────────────────────────────────────────
-        addSectionHeader(form, "Audio Devices", row++);
+        addSectionHeader(left, "Audio Devices", row++);
 
-        form.add(lbl("Main output device:"), at(lc, row));
+        left.add(lbl("Main output device:"), at(lc, row));
         mainDeviceCombo = new JComboBox<>(mixerNames.toArray(new String[0]));
         selectByName(mainDeviceCombo, settings.mainDeviceName);
-        form.add(mainDeviceCombo, at(fc, row++));
+        left.add(mainDeviceCombo, at(fc, row++));
 
-        form.add(lbl("Preview device:"), at(lc, row));
+        left.add(lbl("Preview device:"), at(lc, row));
         previewDeviceCombo = new JComboBox<>(mixerNames.toArray(new String[0]));
         selectByName(previewDeviceCombo, settings.previewDeviceName);
-        form.add(previewDeviceCombo, at(fc, row++));
+        left.add(previewDeviceCombo, at(fc, row++));
 
-        JLabel deviceNote = new JLabel(
-            "<html><small>If only one device is listed, your system exposes a single" +
-            " default mixer.<br>Connect a second audio interface or use a virtual " +
-            "device (e.g. PulseAudio sink) to get two.</small></html>");
+        JComponent deviceNote = note("If only one device is listed, your system exposes a single" +
+            " default mixer. Connect a second audio interface or use a virtual " +
+            "device (e.g. PulseAudio sink) to get two.");
         deviceNote.setForeground(Color.GRAY);
         GridBagConstraints nc = at(fc, row++);
-        nc.gridwidth = 2;
-        form.add(deviceNote, nc);
+        nc.gridx = 0; nc.gridwidth = 2; nc.fill = GridBagConstraints.HORIZONTAL;
+        left.add(deviceNote, nc);
+
+        // ── Sound Settings output switching (Linux Mint / PulseAudio) ────────
+        addSectionHeader(left, "Sound Settings output (Linux)", row++);
+
+        List<String> outputLabels = new ArrayList<>();
+        for (SoundOutputSwitcher.Output o : SoundOutputSwitcher.list()) outputLabels.add(o.label());
+
+        switchOutputCheck = new JCheckBox("Switch Sound Settings output before playback");
+        switchOutputCheck.setSelected(settings.switchSoundOutput);
+        GridBagConstraints swc = at(fc, row++);
+        swc.gridx = 0; swc.gridwidth = 2;
+        left.add(switchOutputCheck, swc);
+
+        left.add(lbl("Normal playback output:"), at(lc, row));
+        mainOutputCombo = outputCombo(outputLabels, settings.mainOutputMatch);
+        left.add(withTestButton(mainOutputCombo), at(fc, row++));
+
+        left.add(lbl("Preview output:"), at(lc, row));
+        previewOutputCombo = outputCombo(outputLabels, settings.previewOutputMatch);
+        left.add(withTestButton(previewOutputCombo), at(fc, row++));
+
+        JComponent outNote = note(outputLabels.isEmpty()
+            ? "No outputs found — 'pactl' is missing or the sound server isn't running."
+            : "Pick an entry, or type words that appear in its name (e.g. \"Speaker Built-in Audio\").");
+        outNote.setForeground(Color.GRAY);
+        GridBagConstraints onc = at(fc, row++);
+        onc.gridx = 0; onc.gridwidth = 2; onc.fill = GridBagConstraints.HORIZONTAL;
+        left.add(outNote, onc);
 
         // ── Appearance section ────────────────────────────────────────────────
-        addSectionHeader(form, "Appearance", row++);
+        addSectionHeader(left, "Appearance", row++);
 
-        form.add(lbl("Grid dot colour:"), at(lc, row));
-        gridDotColorBtn = colorSwatch(gridDotColor);
-        gridDotColorBtn.addActionListener(e -> {
-            Color c = JColorChooser.showDialog(this, "Grid dot colour", gridDotColor);
-            if (c != null) { gridDotColor = c; gridDotColorBtn.setBackground(c); }
-        });
-        form.add(gridDotColorBtn, at(fc, row++));
-
-        form.add(lbl("Default button colour:"), at(lc, row));
+        left.add(lbl("Default button colour:"), at(lc, row));
         defaultBtnColorBtn = colorSwatch(defaultBtnColor);
         defaultBtnColorBtn.addActionListener(e -> {
             Color c = JColorChooser.showDialog(this, "Default button colour", defaultBtnColor);
             if (c != null) { defaultBtnColor = c; defaultBtnColorBtn.setBackground(c); }
         });
-        form.add(defaultBtnColorBtn, at(fc, row++));
+        left.add(defaultBtnColorBtn, at(fc, row++));
 
-        form.add(lbl("Clicked buttons:"), at(lc, row));
+        left.add(lbl("Clicked buttons:"), at(lc, row));
         clickColorCheck = new JCheckBox("Change a button's colour when it is clicked");
         clickColorCheck.setSelected(settings.clickColorEnabled);
-        form.add(clickColorCheck, at(fc, row++));
+        left.add(clickColorCheck, at(fc, row++));
 
-        form.add(lbl("Clicked button colour:"), at(lc, row));
+        left.add(lbl("Clicked button colour:"), at(lc, row));
         clickedColorBtn = colorSwatch(clickedColor);
         clickedColorBtn.addActionListener(e -> {
             Color c = JColorChooser.showDialog(this, "Clicked button colour", clickedColor);
@@ -148,16 +177,17 @@ public class AppSettingsDialog extends JDialog {
         });
         clickColorCheck.addActionListener(e -> clickedColorBtn.setEnabled(clickColorCheck.isSelected()));
         clickedColorBtn.setEnabled(clickColorCheck.isSelected());
-        form.add(clickedColorBtn, at(fc, row++));
+        left.add(clickedColorBtn, at(fc, row++));
 
-        form.add(lbl("Reset colours:"), at(lc, row));
+        left.add(lbl("Reset colours:"), at(lc, row));
         revertColorsCheck = new JCheckBox("Revert all buttons to their original colour (applied on OK)");
-        form.add(revertColorsCheck, at(fc, row++));
+        left.add(revertColorsCheck, at(fc, row++));
 
+        row = 0;
         // ── Audio Cache section ───────────────────────────────────────────────
-        addSectionHeader(form, "Audio Cache", row++);
+        addSectionHeader(right, "Audio Cache", row++);
 
-        form.add(lbl("Cache codec:"), at(lc, row));
+        right.add(lbl("Cache codec:"), at(lc, row));
         cacheCodecCombo = new JComboBox<>(new String[]{"WAV", "MP3"});
         String codec = settings.cacheCodec;
         if (codec != null && codec.equalsIgnoreCase("MP3")) {
@@ -171,46 +201,44 @@ public class AppSettingsDialog extends JDialog {
                 "Existing cache will be cleared on OK.",
                 "Cache codec", JOptionPane.INFORMATION_MESSAGE)
         );
-        form.add(cacheCodecCombo, at(fc, row++));
+        right.add(cacheCodecCombo, at(fc, row++));
 
-        JLabel codecNote = new JLabel(
-            "<html><small>WAV: native Java, lossless, no external dependencies. " +
-            "MP3: uses ffmpeg if available, otherwise falls back to WAV.</small></html>");
+        JComponent codecNote = note("WAV: native Java, lossless, no external dependencies. " +
+            "MP3: uses ffmpeg if available, otherwise falls back to WAV.");
         codecNote.setForeground(Color.GRAY);
         GridBagConstraints codecNC = at(fc, row++);
-        codecNC.gridwidth = 2;
-        form.add(codecNote, codecNC);
+        codecNC.gridx = 0; codecNC.gridwidth = 2; codecNC.fill = GridBagConstraints.HORIZONTAL;
+        right.add(codecNote, codecNC);
 
-        form.add(lbl("Cache no-DSP buttons:"), at(lc, row));
+        right.add(lbl("Cache no-DSP buttons:"), at(lc, row));
         cacheNoDspCheck = new JCheckBox(
             "Pre-cache buttons with no offset, fades, or volume change");
         cacheNoDspCheck.setSelected(settings.cacheNoDspButtons);
         GridBagConstraints chkC = at(fc, row++);
-        form.add(cacheNoDspCheck, chkC);
+        right.add(cacheNoDspCheck, chkC);
 
-        JLabel noDspNote = new JLabel(
-            "<html><small>When enabled, all buttons are cached on save — even those " +
+        JComponent noDspNote = note("When enabled, all buttons are cached on save — even those " +
             "that play directly from source. Disable to cache only buttons with DSP " +
-            "applied.</small></html>");
+            "applied.");
         noDspNote.setForeground(Color.GRAY);
         GridBagConstraints noDspNC = at(fc, row++);
-        noDspNC.gridwidth = 2;
-        form.add(noDspNote, noDspNC);
+        noDspNC.gridx = 0; noDspNC.gridwidth = 2; noDspNC.fill = GridBagConstraints.HORIZONTAL;
+        right.add(noDspNote, noDspNC);
 
         // ── Run Command section ───────────────────────────────────────────────
-        addSectionHeader(form, "Run Command", row++);
+        addSectionHeader(right, "Run Command", row++);
 
-        form.add(lbl("Command line:"), at(lc, row));
-        commandField = new JTextField(settings.execCommand == null ? "" : settings.execCommand, 40);
-        form.add(commandField, at(fc, row++));
+        right.add(lbl("Command line:"), at(lc, row));
+        commandField = new JTextField(settings.execCommand == null ? "" : settings.execCommand, 24);
+        right.add(commandField, at(fc, row++));
 
-        form.add(lbl("Parameter 1:"), at(lc, row));
-        param1Field = new JTextField(settings.execParam1 == null ? "" : settings.execParam1, 40);
-        form.add(param1Field, at(fc, row++));
+        right.add(lbl("Parameter 1:"), at(lc, row));
+        param1Field = new JTextField(settings.execParam1 == null ? "" : settings.execParam1, 24);
+        right.add(param1Field, at(fc, row++));
 
-        form.add(lbl("Parameter 2:"), at(lc, row));
-        param2Field = new JTextField(settings.execParam2 == null ? "" : settings.execParam2, 40);
-        form.add(param2Field, at(fc, row++));
+        right.add(lbl("Parameter 2:"), at(lc, row));
+        param2Field = new JTextField(settings.execParam2 == null ? "" : settings.execParam2, 24);
+        right.add(param2Field, at(fc, row++));
 
         executeBtn = new JButton("Execute");
         executeBtn.addActionListener(e -> doExecute());
@@ -222,9 +250,28 @@ public class AppSettingsDialog extends JDialog {
         GridBagConstraints exC = at(fc, row++);
         exC.fill = GridBagConstraints.NONE;
         exC.anchor = GridBagConstraints.WEST;
-        form.add(execPanel, exC);
+        right.add(execPanel, exC);
 
-        root.add(form, BorderLayout.CENTER);
+        // Pack each column to the top, then place them side by side with a divider.
+        JPanel leftTop  = new JPanel(new BorderLayout()); leftTop.add(left,  BorderLayout.NORTH);
+        JPanel rightTop = new JPanel(new BorderLayout()); rightTop.add(right, BorderLayout.NORTH);
+
+        JPanel columns = new JPanel(new GridBagLayout());
+        GridBagConstraints cc = new GridBagConstraints();
+        cc.gridy = 0; cc.weighty = 1.0; cc.fill = GridBagConstraints.BOTH; cc.anchor = GridBagConstraints.NORTH;
+        cc.gridx = 0; cc.weightx = 1.0; columns.add(leftTop, cc);
+        cc.gridx = 1; cc.weightx = 0.0; cc.insets = new Insets(0, 8, 0, 8);
+        columns.add(new JSeparator(SwingConstants.VERTICAL), cc);
+        cc.gridx = 2; cc.weightx = 1.0; cc.insets = new Insets(0, 0, 0, 0);
+        columns.add(rightTop, cc);
+
+        // Scroll pane is only a safety net for smaller screens; at 1280x720 it is not needed.
+        JScrollPane scroll = new JScrollPane(columns,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        root.add(scroll, BorderLayout.CENTER);
 
         // ── Buttons ───────────────────────────────────────────────────────────
         JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
@@ -346,15 +393,45 @@ public class AppSettingsDialog extends JDialog {
         }
     }
 
+    private JComboBox<String> outputCombo(List<String> labels, String current) {
+        DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>();
+        if (current != null && !current.isBlank() && !labels.contains(current)) model.addElement(current);
+        for (String l : labels) model.addElement(l);
+        JComboBox<String> cb = new JComboBox<>(model);
+        cb.setEditable(true);
+        cb.setSelectedItem(current == null ? "" : current);
+        // Choosing an output means the user wants switching: tick the box for them.
+        cb.addActionListener(e -> { if (switchOutputCheck != null) switchOutputCheck.setSelected(true); });
+        return cb;
+    }
+
+    private JComponent withTestButton(JComboBox<String> cb) {
+        JButton test = new JButton("Test");
+        test.setToolTipText("Switch Sound Settings to this output now");
+        test.addActionListener(e -> {
+            String key = String.valueOf(cb.getEditor().getItem()).trim();
+            String err = key.isEmpty() ? "Nothing selected." : SoundOutputSwitcher.switchTo(key);
+            JOptionPane.showMessageDialog(this,
+                err == null ? "Switched. Check the Output tab in Sound Settings." : err,
+                "Test output", err == null ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+        });
+        JPanel p = new JPanel(new BorderLayout(4, 0));
+        p.add(cb, BorderLayout.CENTER);
+        p.add(test, BorderLayout.EAST);
+        return p;
+    }
+
     private void doOk() {
         String main    = (String) mainDeviceCombo.getSelectedItem();
         String preview = (String) previewDeviceCombo.getSelectedItem();
         String codec   = (String) cacheCodecCombo.getSelectedItem();
         settings.mainDeviceName     = "(System default)".equals(main)    ? "" : main;
         settings.previewDeviceName  = "(System default)".equals(preview) ? "" : preview;
+        settings.switchSoundOutput  = switchOutputCheck.isSelected();
+        settings.mainOutputMatch    = String.valueOf(mainOutputCombo.getEditor().getItem()).trim();
+        settings.previewOutputMatch = String.valueOf(previewOutputCombo.getEditor().getItem()).trim();
         settings.cacheCodec         = codec != null ? codec : "WAV";
         settings.cacheNoDspButtons  = cacheNoDspCheck.isSelected();
-        settings.gridDotColor       = toHex(gridDotColor);
         settings.defaultButtonColor = toHex(defaultBtnColor);
         settings.clickColorEnabled  = clickColorCheck.isSelected();
         settings.clickedButtonColor = toHex(clickedColor);
@@ -414,6 +491,24 @@ public class AppSettingsDialog extends JDialog {
             if (name.equals(combo.getItemAt(i))) { combo.setSelectedIndex(i); return; }
         }
         combo.setSelectedIndex(0);
+    }
+
+    /** Grey, word-wrapped help text of fixed width (so it never widens its column). */
+    private static JComponent note(String text) {
+        JTextArea t = new JTextArea(text);
+        t.setLineWrap(true);
+        t.setWrapStyleWord(true);
+        t.setEditable(false);
+        t.setFocusable(false);
+        t.setOpaque(false);
+        t.setBorder(null);
+        t.setForeground(Color.GRAY);
+        Font f = UIManager.getFont("Label.font");
+        if (f != null) t.setFont(f.deriveFont(f.getSize2D() * 0.85f));
+        // Fixed width, height computed for that width (JTextArea wraps to the width it is given).
+        t.setSize(NOTE_WIDTH, Short.MAX_VALUE);
+        t.setPreferredSize(new Dimension(NOTE_WIDTH, t.getPreferredSize().height));
+        return t;
     }
 
     private static JLabel lbl(String t) {

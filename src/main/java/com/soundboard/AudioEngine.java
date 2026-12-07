@@ -47,6 +47,31 @@ public class AudioEngine {
     /** The most recently started Clip; may be null or already stopped. */
     private volatile Clip activeClip = null;
 
+    // ── main / preview exclusion ──────────────────────────────────────────────
+    // Normal playback and preview use different sound outputs, so they must not
+    // overlap: the output is switched right before a sound starts.
+    private enum Mode { MAIN, PREVIEW }
+    private volatile Mode    activeMode    = null;
+    private volatile boolean pendingStart  = false;   // requested, clip not started yet
+    private volatile long    modeStartedMs = 0;
+    private static final long START_GRACE_MS = 4000;
+
+    private void setActive(Clip c) { activeClip = c; pendingStart = false; }
+
+    /** The mode that currently owns the output, or null if idle. */
+    private Mode currentMode() {
+        Mode m = activeMode;
+        if (m == null) return null;
+        Clip c = activeClip;
+        boolean live = c != null && c.isOpen() && (c.isRunning() || isPaused());
+        boolean starting = pendingStart
+                && System.currentTimeMillis() - modeStartedMs < START_GRACE_MS;
+        return (live || starting) ? m : null;
+    }
+
+    /** True while a normal (non-preview) playback is running, paused or starting. */
+    public boolean isMainPlaybackActive() { return currentMode() == Mode.MAIN; }
+
     // ── device config ─────────────────────────────────────────────────────────
 
     public void setMainDevice(String name)    { mainDeviceName    = name == null ? "" : name; }
@@ -126,12 +151,33 @@ public class AudioEngine {
     // ── public playback API ───────────────────────────────────────────────────
 
     public void play(ButtonData d, String tabId, Consumer<String> onError) {
-        playOn(d, tabId, mainDeviceName, onError);
+        // Normal playback always wins: it stops a running preview first.
+        playOn(d, tabId, mainDeviceName, Mode.MAIN, onError);
     }
 
-    public void preview(ButtonData d, String tabId, Consumer<String> onError) {
+    /**
+     * Preview on the preview device.
+     * @return false (and does nothing) if a normal playback is in progress —
+     *         preview must never interrupt or overlap it.
+     */
+    public boolean preview(ButtonData d, String tabId, Consumer<String> onError) {
+        if (currentMode() == Mode.MAIN) return false;
         String dev = previewDeviceName.isBlank() ? mainDeviceName : previewDeviceName;
-        playOn(d, tabId, dev, onError);
+        playOn(d, tabId, dev, Mode.PREVIEW, onError);
+        return true;
+    }
+
+    /** Switch the Linux Sound Settings output for this mode, if enabled. */
+    private void switchSoundOutput(Mode mode, Consumer<String> onError) {
+        AppSettings st = appSettings;
+        if (st == null || !st.switchSoundOutput) return;
+        String key = mode == Mode.MAIN ? st.mainOutputMatch : st.previewOutputMatch;
+        if (key == null || key.isBlank()) return;
+        String err = SoundOutputSwitcher.switchTo(key);
+        if (err != null) {
+            AppLogger.info("Sound output switch failed: " + err);
+            onError.accept(err);
+        }
     }
 
     /**
@@ -189,6 +235,8 @@ public class AudioEngine {
             c.close();
             activeClip = null;
         }
+        activeMode = null;
+        pendingStart = false;
     }
 
     /** Pause the active clip (position is preserved). */
@@ -265,7 +313,12 @@ public class AudioEngine {
     }
 
     private void playOn(ButtonData d, String tabId, String deviceName,
-                        Consumer<String> onError) {
+                        Mode mode, Consumer<String> rawOnError) {
+        // Any error means nothing (more) will start, so release the output.
+        Consumer<String> onError = msg -> {
+            if (activeClip == null) { pendingStart = false; activeMode = null; }
+            rawOnError.accept(msg);
+        };
         if (d.mp3Path == null || d.mp3Path.isBlank()) {
             onError.accept("No audio file assigned to this button."); return;
         }
@@ -273,6 +326,10 @@ public class AudioEngine {
         if (!f.isFile()) { onError.accept("File not found:\n" + d.mp3Path); return; }
 
 		stopAll();
+        activeMode    = mode;
+        modeStartedMs = System.currentTimeMillis();
+        pendingStart  = true;
+        switchSoundOutput(mode, onError);
 
         Path cachePath;
         try { cachePath = getCachePath(tabId, d.id); }
@@ -422,7 +479,7 @@ public class AudioEngine {
         if (clip == null) { mp3In.close(); return; }
         clip.open(ais);          // buffers only what it needs to start
         clip.setFramePosition(0);
-        activeClip = clip;
+        setActive(clip);
         clip.start();
         clip.addLineListener(ev -> {
             if (ev.getType() == LineEvent.Type.STOP) {
@@ -451,7 +508,7 @@ public class AudioEngine {
             return;
         }
         clip.setFramePosition(0);
-        activeClip = clip;
+        setActive(clip);
         clip.start();
         clip.addLineListener(ev -> {
             if (ev.getType() == LineEvent.Type.STOP) {
@@ -492,7 +549,7 @@ public class AudioEngine {
             if (clip == null) return;
             clip.open(pcmStream);
             clip.setFramePosition(0);
-            activeClip = clip;
+            setActive(clip);
             clip.start();
             clip.addLineListener(ev -> {
                 if (ev.getType() == LineEvent.Type.STOP) {

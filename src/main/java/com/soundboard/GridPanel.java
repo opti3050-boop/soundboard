@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Free-flow dotted grid panel.
+ * Free-flow grid panel (plain background, buttons auto-align).
  *
  * - No scroll bars: the panel fills its parent completely.
  *   Middle-mouse-button drag (or Alt+left-drag) pans the virtual canvas.
@@ -19,7 +19,6 @@ public class GridPanel extends JPanel {
 
     /* ── layout ─────────────────────────────────────────────────── */
     private static final int GRID_STEP  = 26;
-    private static final int DOT_R      = 1;
     private static final int VIRTUAL_W  = 4000;   // virtual canvas size
     private static final int VIRTUAL_H  = 3000;
     private static final int CLICK_THR  = 4;
@@ -113,15 +112,6 @@ public class GridPanel extends JPanel {
 
         // Apply pan transform for everything we draw
         g2.translate(panX, panY);
-
-        // Dots: only draw those visible on screen
-        Rectangle view = new Rectangle(-panX, -panY, getWidth(), getHeight());
-        g2.setColor(new Color(0xd8d8d8));
-        int x0 = (view.x / GRID_STEP) * GRID_STEP;
-        int y0 = (view.y / GRID_STEP) * GRID_STEP;
-        for (int x = x0; x <= view.x + view.width  + GRID_STEP; x += GRID_STEP)
-            for (int y = y0; y <= view.y + view.height + GRID_STEP; y += GRID_STEP)
-                g2.fillOval(x - DOT_R, y - DOT_R, DOT_R * 2, DOT_R * 2);
 
         // Buttons
         for (SoundButton b : buttons)

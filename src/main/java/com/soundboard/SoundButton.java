@@ -56,7 +56,6 @@ public class SoundButton {
         // body
         Color base = (data.clicked && clickedColor != null) ? clickedColor : data.getColor();
         Color fill = pressed  ? base.darker().darker()
-                   : hovered  ? base.brighter()
                    :            base;
         g2.setColor(fill);
         g2.fill(new RoundRectangle2D.Float(x, y, w, h, ARC, ARC));
